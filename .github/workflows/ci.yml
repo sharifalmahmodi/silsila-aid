@@ -1,0 +1,21 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install (zero runtime dependencies)
+        run: pip install . pytest
+      - name: Unit + integration tests
+        run: python -m pytest tests -q
+      - name: CLI smoke test (sibling must not link)
+        run: |
+          silsila match "أحمد محمد علي الحداد" "احمد محمد الحداد" --left-year 1990 --right-year 1990
+          silsila match "أحمد محمد علي الحداد" "خالد محمد علي الحداد"
