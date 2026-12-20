@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Silsila Aid or the SILSILA algorithm, please cite it."
+title: "Silsila Aid — beneficiary deduplication without sharing names (SILSILA algorithm)"
+authors:
+  - family-names: "AL-MAHMODI"
+    given-names: "Sharif Ahmed Mohammed Musaed"
+version: "0.1.0"
+date-released: "2026-12-20"
+license: MIT
+repository-code: "https://github.com/sharifalmahmodi/silsila-aid"
+abstract: >-
+  SILSILA (Skeleton-Indexed Linkage with Sibling Inhibition and Ledger
+  Audit) is an Arabic patronymic-chain record-linkage algorithm by
+  Sharif Ahmed Mohammed Musaed AL-MAHMODI, built with AI assistance,
+  for deduplicating aid beneficiary registries across organisations
+  without sharing raw names.

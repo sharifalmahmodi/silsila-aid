@@ -1,0 +1,73 @@
+{
+ "names": 11628,
+ "pairs": 35579,
+ "positives": 11628,
+ "kinds": {
+  "positive": 11628,
+  "sibling": 4761,
+  "same_nisba": 7562,
+  "random": 11628
+ },
+ "exact_folded": {
+  "auc": 0.719,
+  "ap": 0.7011
+ },
+ "plain_levenshtein": {
+  "auc": 0.9574,
+  "ap": 0.9206
+ },
+ "token_jaccard": {
+  "auc": 0.9152,
+  "ap": 0.8755
+ },
+ "silsila_no_idf": {
+  "auc": 0.9926,
+  "ap": 0.9832
+ },
+ "silsila_no_sibling_inhibition": {
+  "auc": 0.9847,
+  "ap": 0.9783
+ },
+ "silsila": {
+  "auc": 0.9943,
+  "ap": 0.9903
+ },
+ "bands": {
+  "positive": {
+   "link": 9363,
+   "review": 1845,
+   "distinct": 420
+  },
+  "random": {
+   "link": 1,
+   "review": 3,
+   "distinct": 11624
+  },
+  "same_nisba": {
+   "link": 48,
+   "review": 145,
+   "distinct": 7369
+  },
+  "sibling": {
+   "link": 11,
+   "review": 150,
+   "distinct": 4600
+  }
+ },
+ "positive_link_rate": 0.8052,
+ "positive_caught_rate": 0.9639,
+ "sibling_false_link_rate": 0.0023,
+ "clk": {
+  "auc": 0.9384,
+  "ap": 0.9103,
+  "sample_pairs": 4000,
+  "mean_dice_positive": 0.8592,
+  "mean_dice_negative": 0.5328
+ },
+ "scale": {
+  "registry": 20000,
+  "candidate_pairs": 789184,
+  "all_pairs": 199990000,
+  "blocking_seconds": 0.771
+ }
+}

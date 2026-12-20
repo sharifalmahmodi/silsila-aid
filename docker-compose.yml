@@ -1,0 +1,13 @@
+# Self-host Silsila Aid on a charity-office machine or small VPS.
+# All state is one SQLite file on the volume: backup = copy the file,
+# rollback = restore the copy. Put a TLS reverse proxy in front for LAN use.
+services:
+  silsila:
+    build: .
+    ports:
+      - "8765:8765"
+    volumes:
+      - silsila-data:/data
+    restart: unless-stopped
+volumes:
+  silsila-data:

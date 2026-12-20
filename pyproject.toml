@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "silsila-aid"
+version = "0.1.0"
+description = "Beneficiary deduplication across charities without sharing names: SILSILA Arabic patronymic-chain linkage with sibling inhibition, privacy-preserving CLK matching, human review queue and hash-chained aid ledger. Self-hosted, zero dependencies."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Sharif Ahmed Mohammed Musaed AL-MAHMODI" }]
+keywords = ["record-linkage", "deduplication", "arabic", "humanitarian",
+            "zakat", "social-protection", "privacy-preserving", "beneficiary",
+            "entity-resolution", "ngo"]
+
+[project.scripts]
+silsila = "silsila.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
