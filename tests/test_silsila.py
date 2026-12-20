@@ -1,0 +1,177 @@
+import json
+import threading
+import urllib.request
+
+import pytest
+
+from silsila.linkage import Record, build_idf, score_pair, token_similarity
+from silsila.normalize import blocking_keys, fold, parse_name, skeleton
+from silsila.privacy import dice, encode, from_b64, to_b64
+from silsila.store import Store
+
+
+def test_fold_variants():
+    assert fold("أحمد") == fold("احمد")
+    assert fold("فاطمة") == fold("فاطمه")
+    assert fold("مُحَمَّد") == "محمد"
+    assert fold("يحيى") == fold("يحيي")
+
+
+def test_parse_chain_roles():
+    c = parse_name("الدكتور أبو محمد أحمد بن علي الحداد")
+    assert c.tokens == ("احمد", "علي", "حداد")
+    assert c.kunya == ("ابو", "محمد")
+    assert c.ism == "احمد" and c.nisba == "حداد"
+
+
+def test_abd_compound_joined():
+    assert parse_name("عبد الله محمد").tokens[0] == "عبدالله"
+    assert parse_name("عبدالله محمد").tokens[0] == "عبدالله"
+
+
+def test_skeleton_stable():
+    assert skeleton("فاطمه") == skeleton("فاطمة".replace("ة", "ه"))
+    assert skeleton("يوسف") == "يسف"
+
+
+def test_blocking_keys_recall():
+    a = blocking_keys(parse_name("أحمد محمد الحداد"), 1990)
+    b = blocking_keys(parse_name("احمد علي الحداد"), 1990)
+    assert a & b
+
+
+def test_confusable_cheaper_than_arbitrary():
+    assert token_similarity("سالم", "صالم") > token_similarity("سالم", "كالم")
+
+
+def test_middle_omission_reviews_or_links():
+    s = score_pair(Record("أحمد محمد علي الحداد", 1990),
+                   Record("احمد محمد الحداد", 1990))
+    assert s.band == "link" and s.probability > 0.9
+
+
+def test_sibling_inhibition():
+    s = score_pair(Record("أحمد محمد علي الحداد", 1990),
+                   Record("خالد محمد علي الحداد", 1992))
+    assert s.sibling_pattern and s.band == "distinct"
+    assert s.probability <= 0.22
+
+
+def test_sibling_same_birth_year_still_not_link():
+    s = score_pair(Record("أحمد محمد علي الحداد", 1990),
+                   Record("خالد محمد علي الحداد", 1990))
+    assert s.band != "link"
+
+
+def test_short_common_name_never_auto_links():
+    s = score_pair(Record("محمد أحمد"), Record("محمد احمد"))
+    assert s.band == "review"
+
+
+def test_sex_mismatch_penalised():
+    same = score_pair(Record("نور حسن علي", 1995, "F"),
+                      Record("نور حسن علي", 1995, "F"))
+    diff = score_pair(Record("نور حسن علي", 1995, "F"),
+                      Record("نور حسن علي", 1995, "M"))
+    assert diff.probability < same.probability
+
+
+def test_idf_rare_worth_more():
+    idf = build_idf(["محمد أحمد"] * 50 + ["محمد الزبيدي"])
+    assert idf["زبيدي"] > idf["محمد"]
+
+
+def test_clk_match_beats_nonmatch_and_hides_name():
+    secret = b"shared-out-of-band"
+    a = encode(Record("أحمد محمد الحداد", 1990), secret)
+    b = encode(Record("احمد محمد حداد", 1990), secret)
+    c = encode(Record("خالد سعيد العلوي", 1985), secret)
+    assert dice(a, b) > dice(a, c) + 0.15
+    assert "احمد".encode() not in a
+    assert from_b64(to_b64(a)) == a
+
+
+def test_clk_wrong_secret_does_not_match():
+    a = encode(Record("أحمد محمد الحداد", 1990), b"one")
+    b = encode(Record("أحمد محمد الحداد", 1990), b"two")
+    assert dice(a, b) < 0.75
+
+
+@pytest.fixture()
+def store(tmp_path):
+    return Store(tmp_path / "t.db")
+
+
+def test_store_dedupe_review_and_ledger(store):
+    o1, o2 = store.create_org("جمعية أ"), store.create_org("جمعية ب")
+    a = store.add_beneficiary(o1, "1", "أحمد محمد علي الحداد", 1990)
+    b = store.add_beneficiary(o2, "9", "احمد محمد الحداد", 1990)
+    store.add_beneficiary(o2, "10", "خالد محمد علي الحداد", 1992)
+    flags = store.find_candidates()
+    assert any({f["left_id"], f["right_id"]} == {a, b} for f in flags)
+    queue = store.review_queue()
+    assert queue
+    rid = [r for r in queue if {r["left_id"], r["right_id"]} == {a, b}][0]["id"]
+    store.decide_review(rid, "confirmed_duplicate", "reviewer1")
+    first = store.record_distribution(a, o1, "food", 50, "USD", "2026-12")
+    second = store.record_distribution(b, o2, "food", 50, "USD", "2026-12")
+    assert first["overlap_warning"] == []
+    assert second["overlap_warning"], "same cluster+aid+period must warn"
+    assert store.verify_ledger()
+
+
+def test_ledger_tamper_detected(store):
+    o = store.create_org("x")
+    a = store.add_beneficiary(o, "1", "محمد علي حسن", 1980)
+    store.record_distribution(a, o, "cash", 10, "USD", "2026-12")
+    store.db.execute("UPDATE distributions SET amount=999")
+    store.db.commit()
+    assert not store.verify_ledger()
+
+
+def test_api_keys_roles(store):
+    o = store.create_org("x")
+    key = store.issue_key(o, "reviewer")
+    assert store.authenticate(key)["role"] == "reviewer"
+    assert store.authenticate("wrong") is None
+    with pytest.raises(ValueError):
+        store.issue_key(o, "superuser")
+
+
+def test_worker_job(store):
+    o = store.create_org("x")
+    store.add_beneficiary(o, "1", "محمد علي حسن", 1980)
+    store.enqueue("dedupe", {})
+    result = store.run_next_job()
+    assert result["status"] == "done"
+    assert store.run_next_job() is None
+
+
+def test_http_api_end_to_end(tmp_path):
+    from http.server import ThreadingHTTPServer
+    from silsila.server import make_handler
+    store = Store(tmp_path / "api.db")
+    org = store.create_org("api-org")
+    key = store.issue_key(org, "admin")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(store))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def call(method, path, body=None, auth=True):
+        req = urllib.request.Request(
+            base + path, method=method,
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Content-Type": "application/json",
+                     **({"Authorization": f"Bearer {key}"} if auth else {})})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.load(r)
+
+    assert call("GET", "/health", auth=False)[1]["status"] == "ok"
+    status, created = call("POST", "/beneficiaries",
+                           {"external_id": "1", "name": "أحمد محمد الحداد",
+                            "birth_year": 1990})
+    assert status == 201 and created["id"]
+    assert call("GET", "/stats")[1]["beneficiaries"] == 1
+    with pytest.raises(urllib.error.HTTPError):
+        call("GET", "/stats", auth=False)
+    server.shutdown()
