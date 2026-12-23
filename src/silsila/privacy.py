@@ -17,7 +17,7 @@ import hashlib
 import hmac
 
 from .linkage import Record
-from .normalize import skeleton
+from .normalize import cross_skeleton, skeleton
 
 BITS = 1024
 HASHES = 12
@@ -32,6 +32,11 @@ def _features(rec: Record) -> list[str]:
         feats += [f"{role}:{padded[i:i+2]}" for i in range(len(padded) - 1)]
         sk = skeleton(tok)
         feats.append(f"{role}-sk:{sk}")
+        xsk = cross_skeleton(tok)
+        feats.append(f"{role}-xsk:{xsk}")
+        padded_x = f"#{xsk}#"
+        feats += [f"{role}-xsk2:{padded_x[i:i+2]}"
+                  for i in range(len(padded_x) - 1)]
     if rec.birth_year:
         feats.append(f"by:{rec.birth_year}")
     return feats

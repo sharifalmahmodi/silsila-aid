@@ -24,7 +24,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from .normalize import COMMON_TOKENS, NameChain, parse_name, skeleton
+from .normalize import (COMMON_CROSS, COMMON_TOKENS, NameChain, cross_skeleton,
+                        is_arabic, parse_name, skeleton)
 
 # Letters confused in handwriting/typing (dot groups) and across dialects.
 _CONFUSABLE = [set("بتثني"), set("جحخ"), set("دذ"), set("رز"), set("سش"),
@@ -61,9 +62,52 @@ def token_distance(a: str, b: str) -> float:
     return prev[lb]
 
 
+# Latin-spelling confusables on cross-script skeletons (ج g/j, ق q/k/g,
+# خ kh/h, ش sh/s, ث th/s/t, ذ dh/z/d, ف f/v, ب b/p).
+_CROSS_CONFUSABLE = [set("jg"), set("qkg"), set("xh"), set("cs"), set("sz"),
+                     set("fv"), set("bp"), set("td"), set("dz")]
+
+
+def _cross_distance(a: str, b: str) -> float:
+    la, lb = len(a), len(b)
+    cheap = lambda ch: 0.4 if ch in "yhwl" else 0.6 if ch == "q" else 1.0
+    prev = [0.0]
+    for ch in b:
+        prev.append(prev[-1] + cheap(ch))
+    for i in range(1, la + 1):
+        cur = [prev[0] + cheap(a[i - 1])] + [0.0] * lb
+        for j in range(1, lb + 1):
+            x, y = a[i - 1], b[j - 1]
+            cost = 0.0 if x == y else 0.35 if any(
+                x in g and y in g for g in _CROSS_CONFUSABLE) else 1.0
+            # ي/ح/و surface as y/i, h or nothing across scripts: cheap indel.
+            indel_y, indel_x = cheap(y), cheap(x)
+            cur[j] = min(prev[j] + indel_x, cur[j - 1] + indel_y,
+                         prev[j - 1] + cost)
+        prev = cur
+    return prev[lb]
+
+
+# Cross-script skeletons collide on real distinct isms (محمد/محمود both
+# mhmd, حسن/حسين both hsn), so skeleton agreement is strong but never
+# decisive: cap below the review-guard threshold so a name-only
+# cross-script pair lands in human review; birth year/phone can lift it.
+CROSS_SCRIPT_CAP = 0.89
+
+
 def token_similarity(a: str, b: str) -> float:
     if a == b:
         return 1.0
+    if is_arabic(a) != is_arabic(b) or not is_arabic(a):
+        sa, sb = cross_skeleton(a), cross_skeleton(b)
+        if sa and sb:
+            sim = 1.0 - _cross_distance(sa, sb) / max(len(sa), len(sb))
+            if is_arabic(a) != is_arabic(b):
+                return max(0.0, min(CROSS_SCRIPT_CAP, sim))
+            # Latin-Latin respelling (Mohammed/Muhammad): skeleton boost,
+            # same cap — Mahmoud/Mohammed must not auto-link either.
+            raw = max(0.0, 1.0 - token_distance(a, b) / max(len(a), len(b)))
+            return max(raw, min(CROSS_SCRIPT_CAP, sim))
     if skeleton(a) == skeleton(b):
         return max(0.92, 1.0 - token_distance(a, b) / max(len(a), len(b)))
     return max(0.0, 1.0 - token_distance(a, b) / max(len(a), len(b)))
@@ -109,7 +153,9 @@ class LinkScore:
 def _idf_weight(token: str, idf: dict[str, float] | None) -> float:
     if idf and token in idf:
         return max(0.35, min(2.2, idf[token]))
-    return 0.45 if token in COMMON_TOKENS else 1.0
+    if token in COMMON_TOKENS or cross_skeleton(token) in COMMON_CROSS:
+        return 0.45
+    return 1.0
 
 
 def align_chains(a: NameChain, b: NameChain,
@@ -176,11 +222,39 @@ def score_pair(a: Record, b: Record,
     if tail_a and tail_b:
         tail_sim, _, _ = align_chains(
             NameChain("", tail_a, (), ()), NameChain("", tail_b, (), ()), idf)
+    # Cross-script calibration (fitted on the 2,881 real ar/en pairs in
+    # docs/cross-script.json): the 0.89 token cap compresses chain_score,
+    # so whole-chain skeleton agreement is stronger evidence than the
+    # Arabic-fitted chain term credits. Sibling guard below still caps
+    # name-only cross-script pairs at review.
+    if (a.chain.ism and b.chain.ism
+            and is_arabic(a.chain.ism) != is_arabic(b.chain.ism)
+            and cross_skeleton(a.chain.ism) == cross_skeleton(b.chain.ism)
+            and chain_score >= 0.55):
+        ev["cross_script_ism"] = 2.2
     sibling = ism_sim < 0.72 and tail_sim > 0.78 and len(tail_a) >= 1
+    # Omission is not siblinghood: if the shorter chain is a subsequence
+    # of the longer (ism or nasab dropped on one list), the tail agreement
+    # is identity evidence, not a brother pattern.
+    short, long_ = sorted((a.chain.tokens, b.chain.tokens), key=len)
+    if len(long_) > len(short) >= 2:
+        it = iter(long_)
+        if all(any(token_similarity(x, y) >= 0.8 for y in it)
+               for x in short):
+            sibling = False
+            ev["chain_subsequence"] = 3.0
+    # Surname-first lists (Amin Abdel Rahman): reversed chain agreement.
+    if len(a.chain.tokens) >= 2 and len(b.chain.tokens) >= 2 and all(
+            token_similarity(x, y) >= 0.8 for x, y in zip(
+                a.chain.tokens, reversed(b.chain.tokens))):
+        sibling = False
+        ev["chain_reversed"] = 2.0
     if sibling:
         ev["sibling_inhibition"] = -6.5
     if a.chain.kunya and b.chain.kunya:
-        ev["kunya"] = 1.2 if a.chain.kunya == b.chain.kunya else -0.4
+        same = (cross_skeleton(a.chain.kunya[-1])
+                == cross_skeleton(b.chain.kunya[-1]))
+        ev["kunya"] = 1.2 if same else -0.4
     if a.birth_year and b.birth_year:
         d = abs(a.birth_year - b.birth_year)
         ev["birth_year"] = (2.4 if d == 0 else 0.9 if d == 1

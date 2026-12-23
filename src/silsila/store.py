@@ -178,9 +178,19 @@ class Store:
         if decision == "confirmed_duplicate":
             row = self.db.execute("SELECT left_id,right_id FROM review_queue"
                                   " WHERE id=?", (review_id,)).fetchone()
-            cluster = min(row["left_id"], row["right_id"])
-            self.db.execute("UPDATE beneficiaries SET cluster_id=? WHERE id IN (?,?)",
-                            (cluster, row["left_id"], row["right_id"]))
+            # Transitive merge: a person confirmed across 3+ lists must end
+            # in ONE cluster whichever pair is decided first; updating only
+            # the pair splits the cluster and the overlap ledger misses it.
+            ids = [row["left_id"], row["right_id"]]
+            olds = [r[0] for r in self.db.execute(
+                "SELECT cluster_id FROM beneficiaries WHERE id IN (?,?)",
+                ids).fetchall() if r[0]]
+            cluster = min(ids + olds)
+            marks = ",".join("?" * len(olds)) or "NULL"
+            self.db.execute(
+                f"UPDATE beneficiaries SET cluster_id=? WHERE id IN (?,?)"
+                f" OR cluster_id IN ({marks})",
+                [cluster, *ids, *olds])
         self.db.commit()
         self.audit(actor, "review_decision", f"{review_id}:{decision}")
 
