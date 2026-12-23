@@ -1,0 +1,34 @@
+{
+ "pairs": 2881,
+ "source": "arwiki titles + enwiki langlinks (human transliteration)",
+ "positive_bands": {
+  "link": 2166,
+  "review": 429,
+  "distinct": 286
+ },
+ "positive_link_or_review_share": 0.9007,
+ "sibling_bands": {
+  "distinct": 2785,
+  "review": 64,
+  "link": 17
+ },
+ "sibling_false_link_share": 0.0059,
+ "random_bands": {
+  "distinct": 2880,
+  "review": 1
+ },
+ "auc": 0.9746,
+ "blocking_recall": 0.9309,
+ "clk_dice_cross_script_mean": 0.5546,
+ "clk_dice_random_mean": 0.5039,
+ "cluster_merge": {
+  "orgs": 4,
+  "clusters_after": 1,
+  "overlap_warnings_of_4": 3
+ },
+ "before_0_2_0": {
+  "positive_link_or_review_share": 0.0,
+  "auc": 0.4998,
+  "note": "measured pre-fix on same pairs"
+ }
+}
