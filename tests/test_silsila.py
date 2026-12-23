@@ -175,3 +175,46 @@ def test_http_api_end_to_end(tmp_path):
     with pytest.raises(urllib.error.HTTPError):
         call("GET", "/stats", auth=False)
     server.shutdown()
+
+
+def test_cross_script_match_reviews_or_links():
+    s = score_pair(Record("محمد أحمد الشريف"), Record("Mohamed Ahmed El-Sherif"))
+    assert s.band in ("link", "review") and s.chain_score > 0.7
+    s2 = score_pair(Record("خالد حسيني"), Record("Khaled Hosseini"))
+    assert s2.band in ("link", "review")
+
+
+def test_cross_script_ambiguous_ism_never_auto_links():
+    # محمد/محمود share the cross-script skeleton mhmd: name-only must review.
+    s = score_pair(Record("محمد أحمد الشريف"), Record("Mahmoud Ahmed El-Sherif"))
+    assert s.band != "link"
+    s = score_pair(Record("حسن علي الحربي"), Record("Hussein Ali Al-Harbi"))
+    assert s.band != "link"
+
+
+def test_cross_script_blocking_and_clk():
+    a, b = parse_name("محمد أحمد الشريف"), parse_name("Mohamed Ahmed El-Sherif")
+    assert blocking_keys(a) & blocking_keys(b)
+    secret = b"test-secret"
+    same = dice(encode(Record("محمد أحمد الشريف"), secret),
+                encode(Record("Mohamed Ahmed El-Sherif"), secret))
+    diff = dice(encode(Record("محمد أحمد الشريف"), secret),
+                encode(Record("Fatima Zahra Benali"), secret))
+    assert same > diff
+
+
+def test_cluster_merge_is_transitive(store):
+    orgs = [store.create_org(f"o{i}") for i in range(4)]
+    ids = [store.add_beneficiary(o, f"e{i}", "محمد أحمد الشريف", 1990)
+           for i, o in enumerate(orgs)]
+    store.find_candidates()
+    queue = {(q["left_id"], q["right_id"]): q["id"]
+             for q in store.review_queue()}
+    for x, y in [(1, 2), (0, 1), (2, 3)]:   # order that split pre-0.2.0
+        store.decide_review(queue[tuple(sorted((ids[x], ids[y])))],
+                            "confirmed_duplicate", "tester")
+    assert len({r["cluster_id"] for r in store.beneficiaries()}) == 1
+    warnings = sum(bool(store.record_distribution(
+        bid, orgs[i], "food", 50, "USD", "2026-12")["overlap_warning"])
+        for i, bid in enumerate(ids))
+    assert warnings == 3
