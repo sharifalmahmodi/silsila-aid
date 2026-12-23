@@ -39,6 +39,21 @@ ablations and limits in [docs/benchmarks.md](docs/benchmarks.md); rerun with
   199,990,000 all-pairs (0.77s). API load: ~870 POST/s, ~1,170 GET/s
   on the build VM (stdlib HTTP, SQLite).
 
+### Cross-script lists (0.2.0): Arabic list vs Latin list
+Agency/UN intake is often Latin-script while local lists are Arabic; before
+0.2.0 the same person across scripts scored ~0. A script-independent
+consonant skeleton (محمد/Mohammed/Muhammad → `mhmd`, خالد/Khaled → `xld`)
+now feeds scoring, blocking and CLK privacy encoding, capped so ambiguous
+isms (محمد/محمود, حسن/حسين — identical skeletons) never auto-link on names
+alone. Measured on **2,881 real Arabic↔Latin name pairs** (arwiki titles +
+enwiki langlinks, human transliteration): **90.1%** of true pairs in
+link+review bands (was 0%), AUC **0.975**, sibling false-link **0.59%**,
+blocking recall 93.1%. Rerun: `scripts/cross_script_benchmark.py`;
+results in [docs/cross-script.json](docs/cross-script.json). 0.2.0 also
+fixes transitive cluster merging (a person confirmed across 3+ lists now
+ends in one cluster, so overlap warnings fire).
+
+![Cross-script benchmark](docs/screenshots/04-cross-script.png)
 ![Benchmark table](docs/screenshots/02-benchmark.png)
 ![Privacy mode and scale](docs/screenshots/03-privacy-scale.png)
 
@@ -99,7 +114,7 @@ exchanging them. Eligibility/Sharia governance stays with your organisation.
 Benchmark proves matching mechanics on real names with a simulated second
 registry — not field accuracy; a real-registry pilot is the next gate.
 Homonyms with identical chain + birth year need field visits. Dialect
-nicknames and Latin transliterations are roadmap, not v0.1. District/
+nicknames are roadmap; Latin transliterations shipped in 0.2.0 (above) but dialect spellings beyond the skeleton rules still miss. District/
 consortium scale, not national-ID scale.
 
 ## Docs
