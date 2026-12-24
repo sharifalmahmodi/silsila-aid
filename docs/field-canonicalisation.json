@@ -1,0 +1,11 @@
+{
+  "version": "0.3.0",
+  "pairs": 2000,
+  "data": "Real Arabic person names (arwiki, silsila-work/names.json, >=3 tokens, first 2000); field encodings are disclosed synthetic equivalent variants (sex M/male/ذكر/F/female/أنثى, district case/article variants, birth_year int vs string in 1/3 of pairs). Same birth year both sides.",
+  "before_0_2_0_measured_pre_fix": {"link": 7, "review": 1307, "distinct": 19, "crashes_typeerror_string_year": 667},
+  "after_0_3_0": {"link": 1999, "review": 1, "distinct": 0, "crashes": 0},
+  "identical_encoding_control": {"link": 1999, "review": 1},
+  "true_mismatch_control": {"sex_evidence": -3.2, "district_evidence": -0.7},
+  "unknown_or_implausible": "treated as missing (no evidence), never mismatch or crash",
+  "script": "scripts/field_benchmark.py"
+}
