@@ -218,3 +218,23 @@ def test_cluster_merge_is_transitive(store):
         bid, orgs[i], "food", 50, "USD", "2026-12")["overlap_warning"])
         for i, bid in enumerate(ids))
     assert warnings == 3
+
+
+def test_equivalent_field_encodings_agree():
+    n = "محمد أحمد علي الحداد"
+    r = score_pair(Record(n, 1990, "M", "Sanaa"),
+                   Record(n, "1990", "ذكر", " sanaa "))
+    assert r.evidence["sex"] == 0.3 and r.evidence["district"] == 0.7
+    assert r.evidence["birth_year"] == 2.4 and r.band == "link"
+
+
+def test_true_field_mismatch_still_penalised():
+    n = "محمد أحمد علي الحداد"
+    r = score_pair(Record(n, 1990, "M", "Sanaa"), Record(n, 1990, "F", "Aden"))
+    assert r.evidence["sex"] == -3.2 and r.evidence["district"] == -0.7
+
+
+def test_unknown_fields_are_missing_not_mismatch():
+    n = "محمد أحمد علي الحداد"
+    r = score_pair(Record(n, "abc", "X", ""), Record(n, 1800, "?", None))
+    assert "sex" not in r.evidence and "birth_year" not in r.evidence
