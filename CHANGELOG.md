@@ -1,4 +1,13 @@
 # Changelog
+## 0.3.0 — 2026-12-24
+- Field canonicalisation at the Record boundary: sex (M/male/ذكر,
+  F/female/أنثى), district (case/article/مدينة-محافظة prefixes) and
+  birth_year (int/float/string, plausibility window) encodings from
+  different registries now agree; unknown/implausible values are missing,
+  never mismatch or crash. Measured on 2,000 same-person pairs (real
+  names, disclosed equivalent variants): link 7 -> 1,999, crashes
+  667 -> 0; true mismatches still -3.2/-0.7
+  (docs/field-canonicalisation.json, scripts/field_benchmark.py).
 ## 0.2.0 — 2026-12-23
 - Cross-script Arabic<->Latin matching: script-independent consonant
   skeleton in scoring (capped 0.89; ambiguous isms review, never auto-link

@@ -53,6 +53,21 @@ results in [docs/cross-script.json](docs/cross-script.json). 0.2.0 also
 fixes transitive cluster merging (a person confirmed across 3+ lists now
 ends in one cluster, so overlap warnings fire).
 
+### Field encodings (0.3.0): same person, different registry conventions
+Organisations encode the same fields differently — sex `M`/`male`/`ذكر`,
+district case/article variants, `birth_year` as int vs JSON/CSV string.
+Before 0.3.0 these compared raw: equivalent encodings scored as mismatches
+(sex −3.2 log-odds) and a string year crashed scoring. Fields are now
+canonicalised once at the `Record` boundary; unknown/implausible values
+become missing (no evidence), never disagreement. Measured on **2,000
+same-person pairs** (real Arabic names, disclosed equivalent field
+variants): link band **7 → 1,999**, crashes **667 → 0** — identical to the
+same-encoding control; true sex/district mismatches still penalised
+(−3.2/−0.7). Rerun: `scripts/field_benchmark.py`; results in
+[docs/field-canonicalisation.json](docs/field-canonicalisation.json).
+
+![Field canonicalisation benchmark](docs/screenshots/05-field-canonicalisation.png)
+
 ![Cross-script benchmark](docs/screenshots/04-cross-script.png)
 ![Benchmark table](docs/screenshots/02-benchmark.png)
 ![Privacy mode and scale](docs/screenshots/03-privacy-scale.png)
