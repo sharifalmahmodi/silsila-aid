@@ -231,3 +231,41 @@ def cross_skeleton(token: str) -> str:
 
 
 COMMON_CROSS = {cross_skeleton(t) for t in COMMON_TOKENS}
+
+
+# --- field canonicalisation (0.3.0) ---------------------------------------
+# Registries encode the same fields differently per organisation: sex as
+# M/male/ذكر, district with case/article/prefix variants, birth_year as a
+# JSON/CSV string. Compared raw, equivalent encodings scored as mismatches
+# (sex -3.2 log-odds) and a string year crashed scoring. Canonicalise once
+# at the Record boundary; unknown/implausible values become missing, which
+# the scorer already treats as no evidence — never as disagreement.
+_SEX_CANON = {"m": "M", "male": "M", "man": "M", "ذكر": "M", "رجل": "M",
+              "f": "F", "female": "F", "woman": "F", "انثي": "F",
+              "أنثى": "F", "امراه": "F", "امرأة": "F"}
+_DISTRICT_PREFIXES = {"مدينه", "محافظه", "مديريه", "city", "governorate"}
+
+
+def canon_sex(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    return _SEX_CANON.get(fold(value))
+
+
+def canon_district(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    toks = [t for t in fold(value).split() if t not in _DISTRICT_PREFIXES]
+    toks = [_strip_article(t) if is_arabic(t) else t for t in toks]
+    return " ".join(toks) or None
+
+
+def canon_birth_year(value) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        year = int(float(value)) if isinstance(value, str) else int(value)
+    except (TypeError, ValueError):
+        return None
+    from datetime import date
+    return year if 1900 <= year <= date.today().year + 1 else None

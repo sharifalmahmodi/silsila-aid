@@ -24,7 +24,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from .normalize import (COMMON_CROSS, COMMON_TOKENS, NameChain, cross_skeleton,
+from .normalize import (COMMON_CROSS, COMMON_TOKENS, NameChain, canon_birth_year,
+                        canon_district, canon_sex, cross_skeleton,
                         is_arabic, parse_name, skeleton)
 
 # Letters confused in handwriting/typing (dot groups) and across dialects.
@@ -138,6 +139,11 @@ class Record:
 
     def __post_init__(self) -> None:
         self.chain = parse_name(self.name)
+        # Equivalent field encodings from different registries must agree;
+        # unknown/implausible values become missing, never mismatch/crash.
+        self.birth_year = canon_birth_year(self.birth_year)
+        self.sex = canon_sex(self.sex)
+        self.district = canon_district(self.district)
 
 
 @dataclass
