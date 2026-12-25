@@ -1,4 +1,15 @@
 # Changelog
+## 0.4.0 — 2026-12-25
+- Reimport contract: re-importing a beneficiary now applies corrected
+  phone_hash/household_id (silently dropped before 0.4.0); omitted optional
+  fields preserve stored values instead of wiping them. Re-running dedupe
+  refreshes pending-pair probability/band/evidence, withdraws pending pairs
+  a correction made distinct (status='withdrawn', kept for audit; decided
+  rows never withdrawn), revives withdrawn pairs that flag again, and no
+  longer returns already-decided pairs as new flags. Legacy measured live
+  on 0.3.0: correction dropped, decided pair re-flagged, corrected pair
+  still pending at 0.9863 (docs/reimport-contract.json,
+  scripts/reimport_benchmark.py). Headline linkage metrics unchanged.
 ## 0.3.0 — 2026-12-24
 - Field canonicalisation at the Record boundary: sex (M/male/ذكر,
   F/female/أنثى), district (case/article/مدينة-محافظة prefixes) and

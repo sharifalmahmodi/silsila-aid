@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "silsila-aid"
-version = "0.3.0"
+version = "0.4.0"
 description = "Beneficiary deduplication across charities without sharing names: SILSILA Arabic patronymic-chain linkage with sibling inhibition, privacy-preserving CLK matching, human review queue and hash-chained aid ledger. Self-hosted, zero dependencies."
 readme = "README.md"
 license = { text = "MIT" }

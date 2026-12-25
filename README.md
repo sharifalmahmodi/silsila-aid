@@ -68,6 +68,21 @@ same-encoding control; true sex/district mismatches still penalised
 
 ![Field canonicalisation benchmark](docs/screenshots/05-field-canonicalisation.png)
 
+### Registry corrections (0.4.0): re-import and re-dedupe stay honest
+Registries correct records. Before 0.4.0 a corrected `phone_hash` or
+`household_id` on re-import was silently dropped, re-running dedupe left
+stale probability/evidence in the review queue, a pair corrected to a
+different person stayed pending at 0.9863, and already-decided pairs came
+back as new flags. Now corrections apply (omitted fields preserve, never
+wipe), pending evidence refreshes, no-longer-flagged pending pairs are
+withdrawn (kept for audit, never decided rows), and decided pairs are not
+re-flagged. Measured in
+[docs/reimport-contract.json](docs/reimport-contract.json), rerun with
+`scripts/reimport_benchmark.py`.
+
+![Reimport contract benchmark](docs/screenshots/06-reimport-contract.png)
+
+
 ![Cross-script benchmark](docs/screenshots/04-cross-script.png)
 ![Benchmark table](docs/screenshots/02-benchmark.png)
 ![Privacy mode and scale](docs/screenshots/03-privacy-scale.png)
