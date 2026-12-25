@@ -1,0 +1,15 @@
+{
+ "legacy_0.3.0_measured_live": {
+  "phone_household_correction_applied": false,
+  "decided_pair_reflagged": true,
+  "corrected_to_distinct_still_pending_probability": 0.9863
+ },
+ "fixed": {
+  "first_flags": 1,
+  "phone_household_correction_applied": true,
+  "decided_pair_reflagged": false,
+  "corrected_to_distinct_flags": 0,
+  "pending_after_correction": 0,
+  "withdrawn_rows_kept": 1
+ }
+}
