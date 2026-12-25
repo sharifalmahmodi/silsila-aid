@@ -94,8 +94,12 @@ class Store:
             "district,phone_hash,household_id,cluster_id,created)"
             " VALUES(?,?,?,?,?,?,?,?,NULL,?)"
             " ON CONFLICT(org_id,external_id) DO UPDATE SET name=excluded.name,"
-            "birth_year=excluded.birth_year,sex=excluded.sex,"
-            "district=excluded.district RETURNING id",
+            "birth_year=COALESCE(excluded.birth_year,birth_year),"
+            "sex=COALESCE(excluded.sex,sex),"
+            "district=COALESCE(excluded.district,district),"
+            "phone_hash=COALESCE(excluded.phone_hash,phone_hash),"
+            "household_id=COALESCE(excluded.household_id,household_id)"
+            " RETURNING id",
             (org_id, external_id, name, birth_year, sex, district,
              phone_hash, household_id, time.time()))
         bid = int(cur.fetchone()[0]); self.db.commit(); return bid
@@ -127,6 +131,7 @@ class Store:
             for key in blocking_keys(rec.chain, rec.birth_year):
                 blocks.setdefault(key, []).append(idx)
         seen: set[tuple[int, int]] = set()
+        flagged: set[tuple[int, int]] = set()
         flags: list[dict] = []
         for members in blocks.values():
             if len(members) > 400:      # degenerate block (e.g. birth year)
@@ -142,10 +147,25 @@ class Store:
                     if s.band == "distinct":
                         continue
                     left, right = sorted((rows[i]["id"], rows[j]["id"]))
+                    flagged.add((left, right))
+                    existing = self.db.execute(
+                        "SELECT status FROM review_queue"
+                        " WHERE left_id=? AND right_id=?",
+                        (left, right)).fetchone()
+                    if existing and existing[0] not in ("pending",
+                                                        "withdrawn"):
+                        continue  # human decision stands; not a new flag
+                    # Refresh evidence: a corrected record must not leave a
+                    # reviewer deciding on stale probability/band.
                     self.db.execute(
-                        "INSERT OR IGNORE INTO review_queue(left_id,right_id,"
+                        "INSERT INTO review_queue(left_id,right_id,"
                         "probability,band,evidence,sibling,created)"
-                        " VALUES(?,?,?,?,?,?,?)",
+                        " VALUES(?,?,?,?,?,?,?)"
+                        " ON CONFLICT(left_id,right_id) DO UPDATE SET"
+                        " probability=excluded.probability,"
+                        " band=excluded.band,evidence=excluded.evidence,"
+                        " sibling=excluded.sibling,status='pending',"
+                        " created=excluded.created",
                         (left, right, s.probability, s.band,
                          json.dumps(s.evidence, ensure_ascii=False),
                          int(s.sibling_pattern), time.time()))
@@ -154,6 +174,30 @@ class Store:
                                   "band": s.band,
                                   "sibling_pattern": s.sibling_pattern,
                                   "evidence": s.evidence})
+        # Withdraw pending pairs this run no longer flags (e.g. a name was
+        # corrected): rescore directly, since a corrected pair may share
+        # no blocking key any more. Decided rows are never withdrawn.
+        in_scope = {r["id"] for r in rows}
+        by_id = {r["id"]: r for r in rows}
+        for q in self.db.execute(
+                "SELECT id,left_id,right_id FROM review_queue"
+                " WHERE status='pending'").fetchall():
+            pair = (q["left_id"], q["right_id"])
+            if pair in flagged or not set(pair) <= in_scope:
+                continue
+            s = score_pair(self._record(by_id[pair[0]]),
+                           self._record(by_id[pair[1]]), idf)
+            if s.band == "distinct":
+                self.db.execute(
+                    "UPDATE review_queue SET status='withdrawn' WHERE id=?",
+                    (q["id"],))
+            else:  # blocking missed it this run; refresh, keep pending
+                self.db.execute(
+                    "UPDATE review_queue SET probability=?,band=?,"
+                    "evidence=?,sibling=? WHERE id=?",
+                    (s.probability, s.band,
+                     json.dumps(s.evidence, ensure_ascii=False),
+                     int(s.sibling_pattern), q["id"]))
         self.db.commit()
         return sorted(flags, key=lambda f: -f["probability"])
 
