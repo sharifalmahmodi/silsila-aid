@@ -238,3 +238,37 @@ def test_unknown_fields_are_missing_not_mismatch():
     n = "محمد أحمد علي الحداد"
     r = score_pair(Record(n, "abc", "X", ""), Record(n, 1800, "?", None))
     assert "sex" not in r.evidence and "birth_year" not in r.evidence
+
+
+def test_reimport_applies_phone_household_correction(tmp_path):
+    store = Store(tmp_path / "t.db"); org = store.create_org("A")
+    store.add_beneficiary(org, "1", "محمد أحمد علي الحداد", 1990, "M",
+                          "صنعاء", "phoneOLD", "hhOLD")
+    store.add_beneficiary(org, "1", "محمد أحمد علي الحداد", 1990, "M",
+                          "صنعاء", "phoneNEW", "hhNEW")
+    row = store.beneficiaries(org)[0]
+    assert row["phone_hash"] == "phoneNEW" and row["household_id"] == "hhNEW"
+    # omission on re-import preserves, never wipes
+    store.add_beneficiary(org, "1", "محمد أحمد علي الحداد")
+    row = store.beneficiaries(org)[0]
+    assert row["phone_hash"] == "phoneNEW" and row["birth_year"] == 1990
+
+
+def test_rededupe_withdraws_corrected_pair_and_skips_decided(tmp_path):
+    store = Store(tmp_path / "t.db")
+    a, b = store.create_org("A"), store.create_org("B")
+    name = "محمد أحمد علي الحداد"
+    store.add_beneficiary(a, "1", name, 1990, "M", "صنعاء")
+    store.add_beneficiary(b, "1", name, 1990, "M", "صنعاء")
+    assert len(store.find_candidates()) == 1
+    store.add_beneficiary(b, "1", "خالد سعيد عمر النجار", 1975, "M", "عدن")
+    assert store.find_candidates() == []
+    assert store.review_queue() == []
+    assert len(store.review_queue("withdrawn")) == 1
+    # correction back revives the pair as pending
+    store.add_beneficiary(b, "1", name, 1990, "M", "صنعاء")
+    assert len(store.find_candidates()) == 1
+    q = store.review_queue()[0]
+    store.decide_review(q["id"], "confirmed_distinct", "tester")
+    assert store.find_candidates() == []  # decided pairs are not new flags
+    assert len(store.review_queue("confirmed_distinct")) == 1
