@@ -1,4 +1,14 @@
 # Changelog
+## 0.5.0 — 2026-12-26
+- Ledger integrity: distribution appends are serialised, so concurrent
+  registrars can no longer fork the hash chain (legacy measured live on
+  0.4.0: 10 threads x 3 -> 18/30 entries, duplicated prev_hash, 
+  verify_ledger False on untampered data). Invalid entries (unknown
+  beneficiary/org/review, non-positive or non-finite amount, empty
+  aid_type/currency/period) are refused by field name before writing;
+  API returns named 400s instead of dropping the connection
+  (docs/ledger-integrity.json, scripts/ledger_benchmark.py). Headline
+  linkage metrics unchanged.
 ## 0.4.0 — 2026-12-25
 - Reimport contract: re-importing a beneficiary now applies corrected
   phone_hash/household_id (silently dropped before 0.4.0); omitted optional

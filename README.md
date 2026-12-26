@@ -87,6 +87,21 @@ re-flagged. Measured in
 ![Benchmark table](docs/screenshots/02-benchmark.png)
 ![Privacy mode and scale](docs/screenshots/03-privacy-scale.png)
 
+### Ledger integrity (0.5.0): concurrent registrars cannot fork the chain
+The aid ledger is hash-chained and append-only — but before 0.5.0 the
+`prev_hash` read and the insert were not atomic on the shared connection
+behind the threaded server. Measured live on 0.4.0: 10 threads × 3
+distributions landed **18/30** entries with thread errors, duplicated
+`prev_hash` values, and `verify_ledger()` **False on untampered data**;
+unknown beneficiaries, negative/zero/NaN amounts, empty aid types and
+bogus review ids were appended permanently. Appends are now serialised
+and invalid entries refused by field name before writing (API: named
+400s): same workload lands **30/30**, chain verifies, invalid grid
+refused 6/6. Rerun: `scripts/ledger_benchmark.py`; results in
+[docs/ledger-integrity.json](docs/ledger-integrity.json).
+
+![Ledger integrity benchmark](docs/screenshots/07-ledger-integrity.png)
+
 ## Why this exists
 UNHCR's Refugee Zakat Fund alone reached over 1,000,000 beneficiaries in
 2025; WFP assisted 2.939M people in Yemen while 5.8M were excluded by
