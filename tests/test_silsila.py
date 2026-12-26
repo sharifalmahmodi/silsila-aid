@@ -272,3 +272,47 @@ def test_rededupe_withdraws_corrected_pair_and_skips_decided(tmp_path):
     store.decide_review(q["id"], "confirmed_distinct", "tester")
     assert store.find_candidates() == []  # decided pairs are not new flags
     assert len(store.review_queue("confirmed_distinct")) == 1
+
+
+def test_concurrent_distributions_never_fork_ledger(tmp_path):
+    store = Store(tmp_path / "t.db")
+    org = store.create_org("A")
+    bid = store.add_beneficiary(org, "1", "محمد علي حسن")
+    errors = []
+
+    def work(n):
+        try:
+            for i in range(3):
+                store.record_distribution(bid, org, "food", 100, "YER",
+                                          f"2026-{n}-{i}")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(repr(exc))
+
+    threads = [threading.Thread(target=work, args=(n,)) for n in range(10)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert store.stats()["distributions"] == 30
+    assert store.verify_ledger()
+
+
+def test_invalid_distributions_refused_by_name(tmp_path):
+    store = Store(tmp_path / "t.db")
+    org = store.create_org("A")
+    bid = store.add_beneficiary(org, "1", "محمد علي حسن")
+    bad = [((99999, org, "food", 100, "YER", "2026-01"), {}, "beneficiary_id"),
+           ((bid, 99999, "food", 100, "YER", "2026-01"), {}, "org_id"),
+           ((bid, org, "food", -5, "YER", "2026-01"), {}, "amount"),
+           ((bid, org, "food", float("nan"), "YER", "2026-01"), {}, "amount"),
+           ((bid, org, "", 100, "YER", "2026-01"), {}, "aid_type"),
+           ((bid, org, "food", 100, "YER", " "), {}, "period"),
+           ((bid, org, "food", 100, "YER", "2026-01"),
+            {"review_id": 99999}, "review_id")]
+    for args, kwargs, field in bad:
+        with pytest.raises(ValueError, match=field):
+            store.record_distribution(*args, **kwargs)
+    assert store.stats()["distributions"] == 0
+    ok = store.record_distribution(bid, org, "food", 100, "YER", "2026-01")
+    assert ok["overlap_warning"] == [] and store.verify_ledger()
