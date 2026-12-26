@@ -14,8 +14,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -52,6 +54,9 @@ class Store:
     def __init__(self, path: str | Path = "silsila.db"):
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        # One shared connection behind a threaded server: serialise writers
+        # so read-then-append sequences (ledger hash chain) cannot interleave.
+        self._lock = threading.RLock()
         self.db.executescript(SCHEMA)
         self.db.commit()
 
@@ -243,10 +248,41 @@ class Store:
                             aid_type: str, amount: float, currency: str,
                             period: str, review_id: int | None = None) -> dict:
         """Append a hash-chained ledger entry; warn on same-period overlap
-        for the same cluster+aid type (warning only — a human decides)."""
+        for the same cluster+aid type (warning only — a human decides).
+
+        The append is serialised: prev_hash read + insert must be atomic or
+        concurrent registrars fork the chain and verify_ledger() fails on
+        untampered data. Invalid entries are refused by field name before
+        anything is written — the ledger is append-only, so garbage
+        appended is garbage kept."""
+        with self._lock:
+            return self._record_distribution_locked(
+                beneficiary_id, org_id, aid_type, amount, currency, period,
+                review_id)
+
+    def _record_distribution_locked(self, beneficiary_id, org_id, aid_type,
+                                    amount, currency, period,
+                                    review_id=None) -> dict:
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) \
+                or not math.isfinite(amount) or amount <= 0:
+            raise ValueError("amount must be a positive finite number")
+        for field, value in (("aid_type", aid_type), ("currency", currency),
+                             ("period", period)):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field} must be a non-empty string")
+        if not self.db.execute("SELECT 1 FROM orgs WHERE id=?",
+                               (org_id,)).fetchone():
+            raise ValueError(f"org_id {org_id} does not exist")
         ben = self.db.execute("SELECT cluster_id FROM beneficiaries WHERE id=?",
                               (beneficiary_id,)).fetchone()
-        cluster = (ben["cluster_id"] if ben and ben["cluster_id"]
+        if ben is None:
+            raise ValueError(
+                f"beneficiary_id {beneficiary_id} does not exist")
+        if review_id is not None and not self.db.execute(
+                "SELECT 1 FROM review_queue WHERE id=?",
+                (review_id,)).fetchone():
+            raise ValueError(f"review_id {review_id} does not exist")
+        cluster = (ben["cluster_id"] if ben["cluster_id"]
                    else beneficiary_id)
         overlap = self.db.execute(
             "SELECT d.id, d.org_id FROM distributions d"
@@ -270,6 +306,10 @@ class Store:
                 "overlap_warning": [dict(r) for r in overlap]}
 
     def verify_ledger(self) -> bool:
+        with self._lock:
+            return self._verify_ledger_locked()
+
+    def _verify_ledger_locked(self) -> bool:
         prev = "GENESIS"
         for r in self.db.execute("SELECT * FROM distributions ORDER BY id"):
             payload = json.dumps([r["beneficiary_id"], r["org_id"],

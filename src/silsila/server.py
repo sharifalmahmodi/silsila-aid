@@ -51,6 +51,12 @@ async function load(){const s=await api('/stats');
 async function decide(id,d){await api('/review/'+id,'POST',{decision:d});load()}
 </script></body></html>"""
 
+def _amount(value):
+    if isinstance(value, bool):
+        raise ValueError("amount must be a positive finite number")
+    return float(value)
+
+
 ROLES = {"admin": 4, "reviewer": 3, "registrar": 2, "readonly": 1}
 
 
@@ -105,7 +111,20 @@ def make_handler(store: Store):
 
         def do_POST(self):
             path = urlparse(self.path).path
-            body = self._body()
+            try:
+                body = self._body()
+            except (ValueError, UnicodeDecodeError):
+                return self._send(400, {"error": "body must be valid JSON"})
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "body must be a JSON object"})
+            try:
+                return self._post(path, body)
+            except KeyError as exc:
+                return self._send(400, {"error": f"missing field {exc}"})
+            except (ValueError, TypeError) as exc:
+                return self._send(400, {"error": str(exc)})
+
+        def _post(self, path, body):
             if path == "/beneficiaries":
                 who = self._auth("registrar")
                 if not who: return
@@ -131,7 +150,7 @@ def make_handler(store: Store):
                 if not who: return
                 return self._send(201, store.record_distribution(
                     body["beneficiary_id"], who["org_id"], body["aid_type"],
-                    float(body["amount"]), body.get("currency", "YER"),
+                    _amount(body["amount"]), body.get("currency", "YER"),
                     body["period"], body.get("review_id")))
             if path == "/privacy/encode":
                 if not self._auth("registrar"): return
