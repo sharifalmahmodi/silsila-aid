@@ -1,0 +1,26 @@
+{
+  "legacy_0_4_0_measured_live": {
+    "concurrent_entries_landed": "18/30",
+    "thread_errors": "yes",
+    "duplicated_prev_hash": 4,
+    "verify_ledger": false,
+    "invalid_grid_appended": "6/6"
+  },
+  "current": {
+    "concurrent_entries_landed": "30/30",
+    "thread_errors": [],
+    "duplicated_prev_hash": 0,
+    "verify_ledger": true,
+    "invalid_grid_refused_by_name": [
+      "beneficiary_id 99999 does not exist",
+      "amount must be a positive finite number",
+      "amount must be a positive finite number",
+      "amount must be a positive finite number",
+      "aid_type must be a non-empty string",
+      "review_id 99999 does not exist"
+    ],
+    "entries_after_invalid_grid": 30,
+    "valid_control_overlap_warnings": 1
+  },
+  "headline_linkage_metrics": "unchanged (declared, not re-run)"
+}
